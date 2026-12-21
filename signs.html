@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Potluck Counter post signs</title>
+<script src="vendor/qrcode.js"></script>
+<style>
+  @page { size: letter portrait; margin: 0.5in; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1c1917; background: #eee; }
+  .bar { padding: 16px; background: #fff; border-bottom: 1px solid #ddd; }
+  .bar button { font-size: 16px; padding: 10px 16px; border-radius: 10px; border: 0; background: #15803d; color: #fff; cursor: pointer; }
+  .sign { background: #fff; width: 7.5in; height: 10in; margin: 16px auto; padding: 0.4in; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; page-break-after: always; break-after: page; }
+  .code { font-size: 160px; font-weight: 800; line-height: 1; color: #14532d; }
+  .name { font-size: 34px; font-weight: 700; margin: 12px 0 4px; }
+  .area { font-size: 22px; color: #6b6560; margin-bottom: 28px; }
+  .qr svg { width: 4in; height: 4in; }
+  .how { font-size: 22px; margin-top: 24px; }
+  .url { font-size: 15px; color: #6b6560; margin-top: 8px; word-break: break-all; }
+  @media print { body { background: #fff; } .bar { display: none; } .sign { margin: 0; } }
+</style>
+</head>
+<body>
+<div class="bar"><button onclick="window.print()">Print signs</button> One letter page per post. Each code opens the counter with that post already chosen.</div>
+<div id="signs"></div>
+<script>
+  const POSTS = [
+    ['A', 'Ticket distribution', 'Tent'],
+    ['B1', 'Right hall toward elevator', 'Mezzanine'],
+    ['B2', 'Left hall toward stairs', 'Mezzanine'],
+    ['C1', 'Right food line / ticket collection', 'Dining floor'],
+    ['C2', 'Left food line / ticket collection', 'Dining floor'],
+    ['D1', 'Exit to elevator', 'Dining floor'],
+    ['D2', 'Exit to stairs', 'Dining floor'],
+    ['E', 'Exit door to street', 'Mezzanine'],
+    ['F', 'Gift ticket collection', 'Gifts'],
+  ];
+  const base = new URL('./', location.href).href;
+  document.getElementById('signs').innerHTML = POSTS.map(([code, name, area]) => {
+    const url = `${base}?post=${code}`;
+    const qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    return `<div class="sign"><div class="code">${code}</div><div class="name">${name}</div><div class="area">${area}</div>
+      <div class="qr">${qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true })}</div>
+      <div class="how">Scan, enter the PIN and your name, then tap once for each guest.</div>
+      <div class="url">${url}</div></div>`;
+  }).join('');
+</script>
+</body>
+</html>

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<meta name="robots" content="noindex">
+<title>Potluck Dashboard</title>
+<style>
+  :root {
+    --bg: #f5f3ee; --card: #ffffff; --ink: #1c1917; --muted: #6b6560; --line: #e3ded6;
+    --green: #15803d; --green-dark: #14532d; --amber: #b45309; --amber-bg: #fef3c7; --red: #b91c1c; --red-bg: #fee2e2;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 16px 32px; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px; margin-bottom: 16px; }
+  h1 { font-size: 22px; margin: 0; }
+  .updated { font-size: 14px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); }
+  .updated.stale { color: var(--amber); }
+  .updated.stale .dot { background: #f59e0b; }
+  h2 { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 22px 0 10px; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (min-width: 760px) { .grid.now { grid-template-columns: repeat(4, minmax(0, 1fr)); } .grid.totals { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+  .tile .lbl { font-weight: 600; }
+  .tile .val { font-size: clamp(40px, 9vw, 56px); font-weight: 800; line-height: 1.05; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+  .tile .split { font-size: 15px; color: var(--ink); margin-bottom: 2px; font-variant-numeric: tabular-nums; }
+  .tile .f { font-size: 13px; color: var(--muted); }
+  .totals .val { font-size: clamp(32px, 7vw, 44px); }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; background: #faf8f4; }
+  tr:last-child td { border-bottom: 0; }
+  td.num { text-align: right; }
+  th.num { text-align: right; }
+  .code { display: inline-block; min-width: 34px; padding: 2px 6px; border-radius: 8px; background: #dcfce7; color: var(--green-dark); font-weight: 800; text-align: center; margin-right: 8px; }
+  .pname { color: var(--muted); font-size: 14px; }
+  .empty { color: var(--amber); font-weight: 600; }
+  .quiet { color: var(--amber); }
+  .actions { margin-top: 18px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .btn { font-size: 16px; font-weight: 600; padding: 12px 16px; border-radius: 12px; border: 0; background: var(--green); color: #fff; cursor: pointer; }
+  .btn.secondary { background: transparent; color: var(--ink); border: 1.5px solid var(--line); }
+  .note { font-size: 13px; color: var(--muted); }
+  /* PIN */
+  .gate { max-width: 420px; margin: 12vh auto 0; padding: 0 16px; }
+  .gate label { display: block; font-weight: 600; margin: 16px 0 6px; }
+  .gate input { width: 100%; font-size: 20px; padding: 14px; border: 1.5px solid var(--line); border-radius: 12px; }
+  .gate .btn { width: 100%; margin-top: 16px; padding: 16px; font-size: 18px; }
+  .msg { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--red-bg); color: var(--red); display: none; }
+  .msg.on { display: block; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+
+<div id="gate" class="gate hidden">
+  <h1>Potluck in the Park dashboard</h1>
+  <form id="gateForm" autocomplete="off">
+    <label for="pin">Event PIN</label>
+    <input id="pin" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+    <button class="btn" id="gateBtn" type="submit">Open dashboard</button>
+  </form>
+  <div id="gateMsg" class="msg"></div>
+</div>
+
+<div id="dash" class="wrap hidden">
+  <header>
+    <h1>Christmas Dinner live counts</h1>
+    <div class="updated" id="updated"><span class="dot"></span><span id="updatedText">Loading…</span></div>
+  </header>
+
+  <h2>Right now</h2>
+  <div class="grid now">
+    <div class="tile"><div class="lbl">Waiting outside</div><div class="val" id="m_waiting">–</div><div class="f">A − (B1 + B2)</div></div>
+    <div class="tile"><div class="lbl">Queuing on mezzanine</div><div class="val" id="m_mezz">–</div>
+      <div class="split" id="m_mezz_split">Right – · Left –</div><div class="f">Right B1 − C1 · Left B2 − C2</div></div>
+    <div class="tile"><div class="lbl">Dining</div><div class="val" id="m_dining">–</div><div class="f">(C1 + C2) − (D1 + D2)</div></div>
+    <div class="tile"><div class="lbl">In the building</div><div class="val" id="m_building">–</div><div class="f">(B1 + B2) − E</div></div>
+  </div>
+
+  <h2>Running totals</h2>
+  <div class="grid totals">
+    <div class="tile"><div class="lbl">Tickets distributed</div><div class="val" id="m_tickets">–</div><div class="f">A</div></div>
+    <div class="tile"><div class="lbl">Meals served</div><div class="val" id="m_meals">–</div><div class="f">C1 + C2</div></div>
+    <div class="tile"><div class="lbl">Gifts distributed</div><div class="val" id="m_gifts">–</div><div class="f">F</div></div>
+  </div>
+
+  <h2>Posts</h2>
+  <table>
+    <thead><tr><th>Post</th><th>Counter</th><th class="num">Count</th><th class="num">Last tap</th></tr></thead>
+    <tbody id="roster"></tbody>
+  </table>
+
+  <div class="actions">
+    <button class="btn secondary" id="csvBtn" type="button">Download CSV of every tap</button>
+    <span class="note">Refreshes every 15 seconds. Right-now numbers below zero show as 0 until every phone has synced.</span>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  const { LS, rpc, ApiError, fmtTime, esc } = window.PITP;
+  const $ = (id) => document.getElementById(id);
+  let pin = LS.get('pin', '');
+  let lastOk = 0;
+  let timer = null;
+
+  function showGate(text) {
+    $('dash').classList.add('hidden');
+    $('gate').classList.remove('hidden');
+    $('pin').value = '';
+    $('gateMsg').textContent = text || '';
+    $('gateMsg').classList.toggle('on', !!text);
+    clearInterval(timer);
+  }
+  function showDash() {
+    $('gate').classList.add('hidden');
+    $('dash').classList.remove('hidden');
+    refresh();
+    clearInterval(timer);
+    timer = setInterval(refresh, 15000);
+  }
+
+  $('gateForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const p = $('pin').value.trim();
+    if (!p) return;
+    $('gateBtn').disabled = true;
+    try {
+      await rpc('pitp_check', { p_pin: p });
+      pin = p; LS.set('pin', pin);
+      showDash();
+    } catch (e) {
+      $('gateMsg').textContent = e instanceof ApiError && e.message === 'bad_pin' ? "That PIN isn't right." : "Can't reach the server. Try again.";
+      $('gateMsg').classList.add('on');
+    } finally {
+      $('gateBtn').disabled = false;
+    }
+  });
+
+  const n = (v) => Math.max(0, Number(v) || 0).toLocaleString();
+  const t = (v) => (Number(v) || 0).toLocaleString();
+
+  function minsAgo(iso) {
+    if (!iso) return null;
+    return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+  }
+
+  async function refresh() {
+    try {
+      const d = await rpc('pitp_dashboard', { p_pin: pin });
+      const m = d.metrics;
+      $('m_waiting').textContent = n(m.waiting_outside);
+      $('m_mezz').textContent = n(Math.max(0, m.mezz_right) + Math.max(0, m.mezz_left));
+      $('m_mezz_split').textContent = `Right ${n(m.mezz_right)} · Left ${n(m.mezz_left)}`;
+      $('m_dining').textContent = n(m.dining);
+      $('m_building').textContent = n(m.in_building);
+      $('m_tickets').textContent = t(m.tickets_distributed);
+      $('m_meals').textContent = t(m.meals_served);
+      $('m_gifts').textContent = t(m.gifts_distributed);
+
+      $('roster').innerHTML = (d.roster || []).map((r) => {
+        const ago = minsAgo(r.last_tap);
+        const who = r.holder ? `${esc(r.holder)} <span class="pname">since ${fmtTime(r.since)}</span>` : '<span class="empty">No one</span>';
+        const last = ago === null ? '–' : ago === 0 ? 'just now' : `${ago} min ago`;
+        const quiet = r.holder && ago !== null && ago >= 5;
+        return `<tr><td><span class="code">${esc(r.code)}</span><span class="pname">${esc(r.name)}</span></td>
+          <td>${who}</td><td class="num">${t(r.count)}</td><td class="num${quiet ? ' quiet' : ''}">${last}</td></tr>`;
+      }).join('');
+      lastOk = Date.now();
+      paintUpdated();
+    } catch (e) {
+      if (e instanceof ApiError && e.message === 'bad_pin') { LS.del('pin'); showGate('The PIN has changed. Enter the new one.'); return; }
+      paintUpdated();
+    }
+  }
+
+  function paintUpdated() {
+    const el = $('updated');
+    if (!lastOk) { $('updatedText').textContent = "Can't reach the server yet…"; el.classList.add('stale'); return; }
+    const age = (Date.now() - lastOk) / 1000;
+    const when = new Date(lastOk).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    el.classList.toggle('stale', age > 60);
+    $('updatedText').textContent = age > 60 ? `Offline · last updated ${when}` : `Updated ${when}`;
+  }
+  setInterval(paintUpdated, 5000);
+
+  $('csvBtn').addEventListener('click', async () => {
+    const b = $('csvBtn');
+    b.disabled = true; b.textContent = 'Preparing…';
+    try {
+      const rows = await rpc('pitp_export', { p_pin: pin }, 60000);
+      const cols = ['tapped_at', 'received_at', 'post', 'volunteer', 'shift_id', 'id'];
+      const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csv = [cols.join(',')].concat(rows.map((r) => cols.map((c) => q(r[c])).join(','))).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = `potluck-taps-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+    } catch (e) {
+      alert("Couldn't download the taps. Check the connection and try again.");
+    } finally {
+      b.disabled = false; b.textContent = 'Download CSV of every tap';
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && pin) refresh(); });
+
+  if (pin) showDash(); else showGate('');
+})();
+</script>
+</body>
+</html>

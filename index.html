@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex">
+<title>Potluck Counter</title>
+<style>
+  :root {
+    --bg: #f5f3ee; --card: #ffffff; --ink: #1c1917; --muted: #6b6560; --line: #e3ded6;
+    --green: #15803d; --green-dark: #14532d; --green-hit: #22c55e;
+    --amber: #b45309; --amber-bg: #fef3c7; --red: #b91c1c; --red-bg: #fee2e2;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 17px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .screen { display: none; min-height: 100%; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto; }
+  .screen.on { display: flex; flex-direction: column; }
+  h1 { font-size: 24px; margin: 8px 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  label { display: block; font-weight: 600; margin: 16px 0 6px; }
+  input {
+    width: 100%; font-size: 20px; padding: 14px; border: 1.5px solid var(--line); border-radius: 12px;
+    background: var(--card); color: var(--ink);
+  }
+  input:focus { outline: none; border-color: var(--green); }
+  .btn {
+    display: block; width: 100%; font-size: 19px; font-weight: 600; padding: 16px; margin-top: 20px;
+    border: 0; border-radius: 14px; background: var(--green); color: #fff; cursor: pointer;
+  }
+  .btn:disabled { opacity: .55; }
+  .btn.secondary { background: transparent; color: var(--ink); border: 1.5px solid var(--line); }
+  .link { background: none; border: 0; color: var(--green-dark); font-size: 16px; text-decoration: underline; padding: 8px 0; cursor: pointer; }
+  .msg { margin-top: 14px; padding: 12px 14px; border-radius: 12px; display: none; }
+  .msg.on { display: block; }
+  .msg.err { background: var(--red-bg); color: var(--red); }
+  .msg.warn { background: var(--amber-bg); color: var(--amber); }
+
+  /* Post list */
+  .group { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+  .post {
+    display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; cursor: pointer;
+    background: var(--card); border: 1.5px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 8px; color: var(--ink); font-size: 16px;
+  }
+  .post:active { border-color: var(--green); }
+  .code { flex: 0 0 auto; min-width: 52px; height: 52px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; font-weight: 800; background: #dcfce7; color: var(--green-dark); }
+  .post.held .code { background: #eee9e2; color: var(--muted); }
+  .post .nm { font-weight: 600; }
+  .post .meta { color: var(--muted); font-size: 14px; }
+  .confirm { background: var(--amber-bg); border-radius: 14px; padding: 14px; margin: 4px 0 12px; }
+  .confirm p { margin: 0 0 4px; color: #78350f; }
+  .confirm .row { display: flex; gap: 10px; }
+  .confirm .btn { margin-top: 10px; padding: 12px; font-size: 17px; }
+
+  /* Counter */
+  #counter { padding-bottom: max(12px, env(safe-area-inset-bottom)); user-select: none; -webkit-user-select: none; }
+  .top { display: flex; justify-content: space-between; align-items: center; }
+  .who { font-weight: 600; }
+  .postline { display: flex; align-items: center; gap: 12px; margin: 14px 0 0; }
+  .postline .code { min-width: 60px; height: 60px; font-size: 26px; }
+  .postline .nm { font-size: 18px; font-weight: 600; line-height: 1.25; }
+  .count { text-align: center; font-size: clamp(72px, 24vw, 128px); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; margin: 18px 0 2px; transition: transform .12s; }
+  .count.bump { transform: scale(1.12); }
+  .countlbl { text-align: center; color: var(--muted); margin-bottom: 14px; }
+  #tap {
+    flex: 1 1 auto; min-height: 42vh; width: 100%; border: 0; border-radius: 28px; cursor: pointer;
+    background: var(--green); color: #fff; touch-action: manipulation;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    box-shadow: 0 6px 0 var(--green-dark); transition: transform .06s, background .06s, box-shadow .06s;
+  }
+  #tap .plus { font-size: 72px; font-weight: 800; line-height: 1; }
+  #tap .hint { font-size: 18px; opacity: .9; }
+  #tap.hit { background: var(--green-hit); transform: translateY(4px); box-shadow: 0 2px 0 var(--green-dark); }
+  .bottom { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; min-height: 36px; }
+  .sync { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--muted); }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--green); flex: 0 0 auto; }
+  .dot.amber { background: #f59e0b; }
+  .soconfirm { display: none; gap: 8px; align-items: center; }
+  .soconfirm.on { display: flex; }
+  .soconfirm button { font-size: 15px; padding: 8px 12px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); cursor: pointer; }
+  .soconfirm .yes { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+  /* Notice */
+  .notice { margin: auto 0; text-align: center; }
+  .notice .big { font-size: 22px; font-weight: 700; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+
+<!-- 1. PIN and name -->
+<section id="signin" class="screen">
+  <h1>Potluck in the Park counter</h1>
+  <p class="sub">Christmas Dinner guest count</p>
+  <form id="signinForm" autocomplete="off">
+    <label for="pin">Event PIN</label>
+    <input id="pin" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+    <label for="name">Your name</label>
+    <input id="name" type="text" autocomplete="given-name" maxlength="40" required>
+    <button class="btn" id="signinBtn" type="submit">Continue</button>
+  </form>
+  <div id="signinMsg" class="msg err"></div>
+</section>
+
+<!-- 2. Pick a post -->
+<section id="posts" class="screen">
+  <h1 id="hello">Pick your post</h1>
+  <p class="sub">Tap the post where you're standing. <button class="link" id="changeName" type="button">Not you?</button></p>
+  <div id="postsMsg" class="msg"></div>
+  <div id="postList"></div>
+</section>
+
+<!-- 3. Count -->
+<section id="counter" class="screen">
+  <div class="top">
+    <div class="who" id="cName"></div>
+    <button class="link" id="signoutBtn" type="button">Sign out</button>
+    <div class="soconfirm" id="soConfirm">
+      <span>Sign out?</span>
+      <button class="yes" id="soYes" type="button">Yes</button>
+      <button id="soNo" type="button">No</button>
+    </div>
+  </div>
+  <div class="postline">
+    <div class="code" id="cCode"></div>
+    <div class="nm" id="cPost"></div>
+  </div>
+  <div class="count" id="cCount">0</div>
+  <div class="countlbl">guests counted at this post</div>
+  <button id="tap" type="button" aria-label="Count one guest">
+    <span class="plus">+1</span>
+    <span class="hint">Tap once for each guest</span>
+  </button>
+  <div class="bottom">
+    <div class="sync"><span class="dot" id="dot"></span><span id="syncText">All taps sent</span></div>
+  </div>
+</section>
+
+<!-- 4. Messages such as "your post was taken over" -->
+<section id="notice" class="screen">
+  <div class="notice">
+    <div class="big" id="noticeTitle"></div>
+    <p id="noticeText"></p>
+    <button class="btn" id="noticeBtn" type="button">Pick a post</button>
+  </div>
+</section>
+
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  const { LS, uuid, rpc, ApiError, fmtTime, esc } = window.PITP;
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- State (kept on the phone) ----------
+  let device = LS.get('device', null);
+  if (!device) { device = uuid(); LS.set('device', device); }
+  const S = {
+    pin: LS.get('pin', ''),
+    name: LS.get('name', ''),
+    shift: LS.get('shift', null),        // { id, post, postName, count }
+    queue: LS.get('queue', []),          // taps not yet saved: [{ id, t, shift }]
+    signouts: LS.get('signouts', []),    // shift ids whose sign-out hasn't reached the server
+  };
+  function save() {
+    LS.set('pin', S.pin); LS.set('name', S.name); LS.set('shift', S.shift);
+    LS.set('queue', S.queue); LS.set('signouts', S.signouts);
+  }
+  const params = new URLSearchParams(location.search);
+  let wantedPost = (params.get('post') || '').toUpperCase() || null;   // from a post's QR code
+  let online = true;
+
+  // ---------- Screens ----------
+  let postsTimer = null;
+  function show(id) {
+    document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id));
+    clearInterval(postsTimer);
+    if (id === 'posts') postsTimer = setInterval(loadPosts, 10000);
+    if (id === 'counter') keepAwake(); else releaseAwake();
+  }
+  function msg(el, text, kind) {
+    el.textContent = text || '';
+    el.className = 'msg' + (text ? ' on ' + (kind || 'err') : '');
+  }
+
+  // ---------- Sign in ----------
+  function goSignin(text) {
+    $('pin').value = S.pin || '';
+    $('name').value = S.name || '';
+    msg($('signinMsg'), text, 'warn');
+    show('signin');
+  }
+  $('signinForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const pin = $('pin').value.trim();
+    const name = $('name').value.trim().replace(/\s+/g, ' ');
+    if (!pin || !name) return;
+    $('signinBtn').disabled = true;
+    msg($('signinMsg'), '');
+    try {
+      await rpc('pitp_check', { p_pin: pin });
+      S.pin = pin; S.name = name; save();
+      afterSignin();
+    } catch (e) {
+      if (e instanceof ApiError && e.message === 'bad_pin') msg($('signinMsg'), "That PIN isn't right. Check with your team lead.");
+      else msg($('signinMsg'), "Can't reach the server. Check your signal and try again.");
+    } finally {
+      $('signinBtn').disabled = false;
+    }
+  });
+  $('changeName').addEventListener('click', () => goSignin(''));
+
+  function afterSignin() {
+    if (S.shift) { goCounter(); return; }
+    goPosts();
+    if (wantedPost) claim(wantedPost, false);
+  }
+
+  // ---------- Posts ----------
+  let postsCache = [];
+  let confirmFor = null;   // post code awaiting "take over?"
+  function goPosts() {
+    $('hello').textContent = `Hi ${S.name}, pick your post`;
+    confirmFor = null;
+    show('posts');
+    loadPosts();
+  }
+  async function loadPosts() {
+    try {
+      postsCache = await rpc('pitp_posts', { p_pin: S.pin, p_device: device });
+      msg($('postsMsg'), '');
+      renderPosts();
+    } catch (e) {
+      if (e instanceof ApiError && e.message === 'bad_pin') { S.pin = ''; save(); goSignin('The PIN has changed. Enter the new one.'); return; }
+      msg($('postsMsg'), "Can't reach the server right now. Retrying…", 'warn');
+    }
+  }
+  function postButton(p) {
+    const held = p.holder && !p.mine;
+    const meta = held ? `Held by ${esc(p.holder)} since ${fmtTime(p.since)}`
+               : p.mine ? 'Held by you on this phone' : esc(p.area);
+    let html = `<button class="post${held ? ' held' : ''}" data-code="${esc(p.code)}" type="button">
+      <span class="code">${esc(p.code)}</span>
+      <span><div class="nm">${esc(p.name)}</div><div class="meta">${meta}</div></span></button>`;
+    if (confirmFor === p.code) {
+      html += `<div class="confirm"><p><b>${esc(p.code)} is held by ${esc(p.holder)}</b> since ${fmtTime(p.since)}.</p>
+        <p>Take over? Their phone will stop counting this post.</p>
+        <div class="row"><button class="btn" data-takeover="${esc(p.code)}" type="button">Take over</button>
+        <button class="btn secondary" data-cancel="1" type="button">Cancel</button></div></div>`;
+    }
+    return html;
+  }
+  function renderPosts() {
+    const open = postsCache.filter((p) => !p.holder || p.mine);
+    const held = postsCache.filter((p) => p.holder && !p.mine);
+    let html = `<div class="group">Open posts</div>` + (open.length ? open.map(postButton).join('') : `<p class="sub">Every post is taken.</p>`);
+    if (held.length) html += `<div class="group">Occupied</div>` + held.map(postButton).join('');
+    $('postList').innerHTML = html;
+  }
+  $('postList').addEventListener('click', (ev) => {
+    const t = ev.target.closest('button');
+    if (!t) return;
+    if (t.dataset.cancel) { confirmFor = null; renderPosts(); return; }
+    if (t.dataset.takeover) { claim(t.dataset.takeover, true); return; }
+    if (t.dataset.code) claim(t.dataset.code, false);
+  });
+
+  let claiming = false;
+  async function claim(code, force) {
+    if (claiming) return;
+    claiming = true;
+    try {
+      const res = await rpc('pitp_claim', { p_pin: S.pin, p_post: code, p_name: S.name, p_device: device, p_force: force });
+      if (!res.ok) {
+        // Someone else holds it: ask before taking over.
+        const p = postsCache.find((x) => x.code === code) || { code, name: code };
+        p.holder = res.held_by; p.since = res.since; p.mine = false;
+        if (!postsCache.includes(p)) postsCache.push(p);
+        confirmFor = code;
+        renderPosts();
+        return;
+      }
+      S.shift = { id: res.shift_id, post: code, postName: res.post_name || code, count: Number(res.count) || 0 };
+      save();
+      if (wantedPost) { wantedPost = null; history.replaceState(null, '', location.pathname); }
+      goCounter();
+    } catch (e) {
+      if (e instanceof ApiError && e.message === 'unknown_post') msg($('postsMsg'), `There's no post called ${code}.`);
+      else if (e instanceof ApiError && e.message === 'bad_pin') { S.pin = ''; save(); goSignin('The PIN has changed. Enter the new one.'); }
+      else msg($('postsMsg'), "Can't reach the server. Check your signal and tap the post again.", 'warn');
+    } finally {
+      claiming = false;
+    }
+  }
+
+  // ---------- Counter ----------
+  function pending(shiftId) { return S.queue.filter((q) => q.shift === shiftId).length; }
+  function goCounter() {
+    $('cName').textContent = S.name;
+    $('cCode').textContent = S.shift.post;
+    $('cPost').textContent = S.shift.postName;
+    $('soConfirm').classList.remove('on');
+    $('signoutBtn').style.display = '';
+    renderCount(false);
+    renderSync();
+    show('counter');
+  }
+  function renderCount(bump) {
+    if (!S.shift) return;
+    const el = $('cCount');
+    el.textContent = (S.shift.count + pending(S.shift.id)).toLocaleString();
+    if (bump) { el.classList.add('bump'); setTimeout(() => el.classList.remove('bump'), 120); }
+  }
+  function tap(ev) {
+    if (ev) ev.preventDefault();
+    if (!S.shift) return;
+    S.queue.push({ id: uuid(), t: new Date().toISOString(), shift: S.shift.id });
+    save();
+    renderCount(true);
+    const b = $('tap');
+    b.classList.add('hit');
+    setTimeout(() => b.classList.remove('hit'), 110);
+    if (navigator.vibrate) { try { navigator.vibrate(25); } catch (e) { /* ignore */ } }
+    renderSync();
+    setTimeout(syncOnce, 250);
+  }
+  $('tap').addEventListener('pointerdown', tap);
+  $('tap').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') tap(ev); });
+  $('tap').addEventListener('click', (ev) => ev.preventDefault());
+
+  // Sign out: frees the post. Waiting taps still send in the background.
+  $('signoutBtn').addEventListener('click', () => { $('signoutBtn').style.display = 'none'; $('soConfirm').classList.add('on'); });
+  $('soNo').addEventListener('click', () => { $('soConfirm').classList.remove('on'); $('signoutBtn').style.display = ''; });
+  $('soYes').addEventListener('click', () => {
+    if (S.shift) S.signouts.push(S.shift.id);
+    S.shift = null;
+    save();
+    syncOnce();
+    goPosts();
+  });
+
+  // ---------- Sync ----------
+  let inflight = false;
+  let lastBeat = 0;
+  async function syncOnce() {
+    if (inflight || !S.pin) return;
+    inflight = true;
+    try {
+      if (S.queue.length) {
+        // Oldest shift first, up to 200 taps per request.
+        const sid = S.queue[0].shift;
+        const batch = S.queue.filter((q) => q.shift === sid).slice(0, 200);
+        const res = await rpc('pitp_log', { p_pin: S.pin, p_shift: sid, p_device: device, p_taps: batch.map(({ id, t }) => ({ id, t })) });
+        const sent = new Set(batch.map((b) => b.id));
+        S.queue = S.queue.filter((q) => !sent.has(q.id));
+        save();
+        online = true;
+        onLog(sid, res);
+      } else if (S.signouts.length) {
+        await rpc('pitp_signout', { p_pin: S.pin, p_shift: S.signouts[0], p_device: device });
+        S.signouts.shift();
+        save();
+        online = true;
+      } else if (S.shift && Date.now() - lastBeat > 10000) {
+        // Heartbeat: picks up the post's count and whether someone took it over.
+        lastBeat = Date.now();
+        const sid = S.shift.id;
+        const res = await rpc('pitp_log', { p_pin: S.pin, p_shift: sid, p_device: device, p_taps: [] });
+        online = true;
+        onLog(sid, res);
+      }
+    } catch (e) {
+      onSyncError(e);
+    } finally {
+      inflight = false;
+      renderSync();
+    }
+  }
+  function onLog(sid, res) {
+    if (!S.shift || S.shift.id !== sid) return;
+    S.shift.count = Number(res.count) || 0;
+    if (!res.active) { endedElsewhere(res); return; }
+    save();
+    renderCount(false);
+  }
+  function endedElsewhere(res) {
+    // Taps still waiting keep sending: the server counts the ones made before the takeover.
+    const post = S.shift.post;
+    S.shift = null;
+    save();
+    let title, text;
+    if (res.ended_how === 'taken_over') {
+      title = `${res.ended_by || 'Someone'} took over ${post}`;
+      text = `at ${fmtTime(res.ended_at)}. Your taps before then are counted.`;
+      if (res.late > 0) text += res.late === 1 ? ' 1 tap after that wasn\'t counted.' : ` ${res.late} taps after that weren't counted.`;
+    } else {
+      title = `You're no longer at ${post}`;
+      text = 'Pick a post to keep counting.';
+    }
+    $('noticeTitle').textContent = title;
+    $('noticeText').textContent = text;
+    show('notice');
+  }
+  function onSyncError(e) {
+    if (e instanceof ApiError && e.message === 'bad_pin') {
+      S.pin = ''; save();
+      goSignin('The PIN has changed. Enter the new one; your saved taps will send after.');
+      return;
+    }
+    if (e instanceof ApiError && e.message === 'unknown_shift') {
+      // The server no longer knows this shift (for example the test data was cleared).
+      const sid = S.queue.length ? S.queue[0].shift : (S.shift && S.shift.id);
+      S.queue = S.queue.filter((q) => q.shift !== sid);
+      S.signouts = S.signouts.filter((x) => x !== sid);
+      if (S.shift && S.shift.id === sid) {
+        S.shift = null;
+        save();
+        $('noticeTitle').textContent = 'Please pick your post again';
+        $('noticeText').textContent = 'The counter was reset.';
+        show('notice');
+        return;
+      }
+      save();
+      return;
+    }
+    online = false;
+  }
+  function renderSync() {
+    const n = S.queue.length;
+    const dot = $('dot');
+    if (!online) {
+      dot.className = 'dot amber';
+      $('syncText').textContent = n ? `No signal · ${n} tap${n === 1 ? '' : 's'} saved on this phone` : 'No signal · will retry';
+    } else if (n) {
+      dot.className = 'dot amber';
+      $('syncText').textContent = `Sending ${n}…`;
+    } else {
+      dot.className = 'dot';
+      $('syncText').textContent = 'All taps sent';
+    }
+  }
+  setInterval(syncOnce, 1000);
+  window.addEventListener('online', syncOnce);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncOnce(); if ($('counter').classList.contains('on')) keepAwake(); } });
+
+  $('noticeBtn').addEventListener('click', goPosts);
+
+  // ---------- Keep the screen on while counting ----------
+  let lock = null;
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch (e) { lock = null; }
+  }
+  function releaseAwake() { if (lock) { lock.release().catch(() => {}); lock = null; } }
+
+  // ---------- Start ----------
+  if (!S.pin || !S.name) goSignin('');
+  else afterSignin();
+  syncOnce();
+})();
+</script>
+</body>
+</html>
