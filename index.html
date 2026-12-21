@@ -68,8 +68,10 @@
   .count { text-align: center; font-size: clamp(72px, 24vw, 128px); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; margin: 18px 0 2px; transition: transform .12s; }
   .count.bump { transform: scale(1.12); }
   .countlbl { text-align: center; color: var(--muted); margin-bottom: 14px; }
+  /* The counting area: holds either the big button or the swipe slider. */
+  #pad { flex: 1 1 auto; min-height: 42vh; position: relative; }
   #tap {
-    flex: 1 1 auto; min-height: 42vh; width: 100%; border: 0; border-radius: 28px; cursor: pointer;
+    position: absolute; inset: 0 0 6px 0; width: 100%; border: 0; border-radius: 28px; cursor: pointer;
     background: var(--green); color: #fff; touch-action: manipulation;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
     box-shadow: 0 6px 0 var(--green-dark); transition: transform .06s, background .06s, box-shadow .06s;
@@ -77,6 +79,41 @@
   #tap .plus { font-size: 72px; font-weight: 800; line-height: 1; }
   #tap .hint { font-size: 18px; opacity: .9; }
   #tap.hit { background: var(--green-hit); transform: translateY(4px); box-shadow: 0 2px 0 var(--green-dark); }
+
+  /* Swipe-up slider: about 2/3 the height of the button, centred in the same area. */
+  #slider {
+    position: absolute; left: 0; right: 0; top: 16.5%; height: 67%;
+    border-radius: 28px; background: #dcefe2; border: 2px solid #b7dcc3; overflow: hidden;
+    touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; outline: none;
+    transition: background .1s, border-color .1s;
+  }
+  #slider:focus-visible { border-color: var(--green-dark); }
+  #slider.hit { background: #bbf7d0; border-color: var(--green-hit); }
+  #slider .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(21, 128, 61, .16); }
+  #slider .goal {
+    position: absolute; left: 0; right: 0; top: 18px; text-align: center; color: var(--green-dark);
+    font-size: 17px; font-weight: 600; transition: opacity .1s;
+  }
+  #slider .goal .chev { display: block; font-size: 26px; line-height: .8; letter-spacing: 0; opacity: .55; }
+  #thumb {
+    position: absolute; left: 8px; right: 8px; bottom: 8px; height: 88px; border-radius: 22px;
+    background: var(--green); color: #fff; box-shadow: 0 4px 0 var(--green-dark);
+    display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 800; font-size: 34px;
+    will-change: transform;
+  }
+  #thumb .arrow { font-size: 30px; }
+  #thumb.back { transition: transform .22s cubic-bezier(.2, .8, .2, 1); }
+  #slider .fill.back { transition: height .22s cubic-bezier(.2, .8, .2, 1); }
+  .mode-slider #tap { display: none; }
+  .mode-button #slider { display: none; }
+
+  /* Slider / Button toggle */
+  .mode { display: inline-flex; background: #e9e5de; border-radius: 10px; padding: 3px; flex: 0 0 auto; }
+  .mode button {
+    border: 0; background: transparent; font-size: 15px; font-weight: 600; color: var(--muted);
+    padding: 7px 12px; border-radius: 8px; cursor: pointer;
+  }
+  .mode button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
   .bottom { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; min-height: 36px; }
   .sync { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--muted); }
   .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--green); flex: 0 0 auto; }
@@ -132,12 +169,23 @@
   </div>
   <div class="count" id="cCount">0</div>
   <div class="countlbl">guests counted at this post</div>
-  <button id="tap" type="button" aria-label="Count one guest">
-    <span class="plus">+1</span>
-    <span class="hint">Tap once for each guest</span>
-  </button>
+  <div id="pad">
+    <button id="tap" type="button" aria-label="Count one guest">
+      <span class="plus">+1</span>
+      <span class="hint">Tap once for each guest</span>
+    </button>
+    <div id="slider" tabindex="0" role="button" aria-label="Swipe up to count one guest">
+      <div class="fill" id="sFill"></div>
+      <div class="goal" id="sGoal"><span class="chev">&#8963;<br>&#8963;</span>Swipe up for each guest</div>
+      <div id="thumb"><span class="arrow">&uarr;</span><span>+1</span></div>
+    </div>
+  </div>
   <div class="bottom">
     <div class="sync"><span class="dot" id="dot"></span><span id="syncText">All taps sent</span></div>
+    <div class="mode" role="group" aria-label="Counting style">
+      <button type="button" data-mode="slider">Slider</button>
+      <button type="button" data-mode="button">Button</button>
+    </div>
   </div>
 </section>
 
@@ -316,22 +364,81 @@
     el.textContent = (S.shift.count + pending(S.shift.id)).toLocaleString();
     if (bump) { el.classList.add('bump'); setTimeout(() => el.classList.remove('bump'), 120); }
   }
-  function tap(ev) {
-    if (ev) ev.preventDefault();
+  // One guest counted, from either the button or the slider.
+  function count(flashEl) {
     if (!S.shift) return;
     S.queue.push({ id: uuid(), t: new Date().toISOString(), shift: S.shift.id });
     save();
     renderCount(true);
-    const b = $('tap');
-    b.classList.add('hit');
-    setTimeout(() => b.classList.remove('hit'), 110);
+    flashEl.classList.add('hit');
+    setTimeout(() => flashEl.classList.remove('hit'), 140);
     if (navigator.vibrate) { try { navigator.vibrate(25); } catch (e) { /* ignore */ } }
     renderSync();
     setTimeout(syncOnce, 250);
   }
+
+  // Button mode: one tap, one guest.
+  function tap(ev) {
+    if (ev) ev.preventDefault();
+    count($('tap'));
+  }
   $('tap').addEventListener('pointerdown', tap);
   $('tap').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') tap(ev); });
   $('tap').addEventListener('click', (ev) => ev.preventDefault());
+
+  // Slider mode: drag the thumb from the bottom to the top to count one guest.
+  // It counts the moment the thumb reaches the top, then springs back on release.
+  const slider = $('slider'), thumb = $('thumb'), fill = $('sFill'), goal = $('sGoal');
+  const TRIGGER = 0.85;          // share of the track the thumb must travel
+  let drag = null;               // { id, startY, travel, counted }
+  function setThumb(dy, animate) {
+    thumb.classList.toggle('back', !!animate);
+    fill.classList.toggle('back', !!animate);
+    thumb.style.transform = `translateY(${-dy}px)`;
+    fill.style.height = dy ? `${dy + thumb.offsetHeight / 2 + 8}px` : '0';
+    goal.style.opacity = drag && drag.travel ? String(Math.max(0.25, 1 - dy / drag.travel)) : '1';
+  }
+  slider.addEventListener('pointerdown', (ev) => {
+    if (drag) return;
+    ev.preventDefault();
+    const travel = slider.clientHeight - thumb.offsetHeight - 16;
+    drag = { id: ev.pointerId, startY: ev.clientY, travel, counted: false };
+    try { slider.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    setThumb(0, false);
+  });
+  slider.addEventListener('pointermove', (ev) => {
+    if (!drag || ev.pointerId !== drag.id) return;
+    ev.preventDefault();
+    const dy = Math.min(drag.travel, Math.max(0, drag.startY - ev.clientY));
+    setThumb(dy, false);
+    if (!drag.counted && dy >= drag.travel * TRIGGER) {
+      drag.counted = true;
+      count(slider);
+    }
+  });
+  function endDrag(ev) {
+    if (!drag || (ev && ev.pointerId !== drag.id)) return;
+    drag = null;
+    setThumb(0, true);
+  }
+  slider.addEventListener('pointerup', endDrag);
+  slider.addEventListener('pointercancel', endDrag);
+  slider.addEventListener('lostpointercapture', endDrag);
+  slider.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'ArrowUp') { ev.preventDefault(); count(slider); }
+  });
+
+  // Slider / Button toggle, remembered on this phone. Slider is the default.
+  function setMode(mode) {
+    if (mode !== 'button') mode = 'slider';
+    LS.set('mode', mode);
+    const c = $('counter');
+    c.classList.toggle('mode-slider', mode === 'slider');
+    c.classList.toggle('mode-button', mode === 'button');
+    document.querySelectorAll('.mode button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+  }
+  document.querySelectorAll('.mode button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  setMode(LS.get('mode', 'slider'));
 
   // Sign out: frees the post. Waiting taps still send in the background.
   $('signoutBtn').addEventListener('click', () => { $('signoutBtn').style.display = 'none'; $('soConfirm').classList.add('on'); });
