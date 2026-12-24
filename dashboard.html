@@ -23,7 +23,9 @@
   h2 { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 22px 0 10px; }
   .grid { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   @media (min-width: 760px) { .grid.now { grid-template-columns: repeat(4, minmax(0, 1fr)); } .grid.totals { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; transition: background .3s, border-color .3s; }
+  .tile.warn { background: #fef9c3; border-color: #fde047; }
+  .tile.full { background: #fee2e2; border-color: #fca5a5; }
   .tile .lbl { font-weight: 600; }
   .tile .val { font-size: clamp(40px, 9vw, 56px); font-weight: 800; line-height: 1.05; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
   .tile .split { font-size: 15px; color: var(--ink); margin-bottom: 2px; font-variant-numeric: tabular-nums; }
@@ -74,9 +76,9 @@
   <h2>Right now</h2>
   <div class="grid now">
     <div class="tile"><div class="lbl">Waiting outside</div><div class="val" id="m_waiting">–</div></div>
-    <div class="tile"><div class="lbl">Queuing on mezzanine</div><div class="val" id="m_mezz">–</div>
+    <div class="tile" id="t_mezz"><div class="lbl">Queuing on mezzanine</div><div class="val" id="m_mezz">–</div>
       <div class="split" id="m_mezz_split">Right – · Left –</div></div>
-    <div class="tile"><div class="lbl">Dining</div><div class="val" id="m_dining">–</div></div>
+    <div class="tile" id="t_dining"><div class="lbl">Dining</div><div class="val" id="m_dining">–</div></div>
     <div class="tile"><div class="lbl">In the building</div><div class="val" id="m_building">–</div></div>
   </div>
 
@@ -143,6 +145,18 @@
   });
 
   const n = (v) => Math.max(0, Number(v) || 0).toLocaleString();
+
+  // Capacity colours: light yellow from the first number, light red from the second.
+  const CAPACITY = {
+    dining: { warn: 80, full: 90 },   // dining floor holds 100
+    mezz:   { warn: 30, full: 40 },   // mezzanine holds 50 (both sides together)
+  };
+  function shade(tileId, value, cap) {
+    const v = Math.max(0, Number(value) || 0);
+    const el = $(tileId);
+    el.classList.toggle('full', v >= cap.full);
+    el.classList.toggle('warn', v >= cap.warn && v < cap.full);
+  }
   const t = (v) => (Number(v) || 0).toLocaleString();
 
   function minsAgo(iso) {
@@ -155,9 +169,12 @@
       const d = await rpc('pitp_dashboard', { p_pin: pin });
       const m = d.metrics;
       $('m_waiting').textContent = n(m.waiting_outside);
-      $('m_mezz').textContent = n(Math.max(0, m.mezz_right) + Math.max(0, m.mezz_left));
+      const mezzTotal = Math.max(0, m.mezz_right) + Math.max(0, m.mezz_left);
+      $('m_mezz').textContent = n(mezzTotal);
+      shade('t_mezz', mezzTotal, CAPACITY.mezz);
       $('m_mezz_split').textContent = `Right ${n(m.mezz_right)} · Left ${n(m.mezz_left)}`;
       $('m_dining').textContent = n(m.dining);
+      shade('t_dining', m.dining, CAPACITY.dining);
       $('m_building').textContent = n(m.in_building);
       $('m_tickets').textContent = t(m.tickets_distributed);
       $('m_meals').textContent = t(m.meals_served);
