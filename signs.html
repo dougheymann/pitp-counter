@@ -27,14 +27,12 @@
 <script>
   const POSTS = [
     ['A', 'Ticket distribution', 'Tent'],
-    ['B1', 'Right hall toward elevator', 'Mezzanine'],
-    ['B2', 'Left hall toward stairs', 'Mezzanine'],
+    ['B', 'Mezzanine entry', 'Mezzanine'],
     ['C1', 'Right food line / ticket collection', 'Dining floor'],
     ['C2', 'Left food line / ticket collection', 'Dining floor'],
     ['D1', 'Exit to elevator', 'Dining floor'],
     ['D2', 'Exit to stairs', 'Dining floor'],
     ['E', 'Exit door to street', 'Mezzanine'],
-    ['F', 'Gift ticket collection', 'Gifts'],
   ];
   const base = new URL('./', location.href).href;
   document.getElementById('signs').innerHTML = POSTS.map(([code, name, area]) => {

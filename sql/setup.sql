@@ -30,21 +30,24 @@ create table if not exists pitp.posts (
   code text primary key,
   name text not null,
   area text not null,
-  sort int not null
+  sort int not null,
+  active boolean not null default true
 );
+alter table pitp.posts add column if not exists active boolean not null default true;
 
 insert into pitp.posts (code, name, area, sort) values
   ('A',  'Ticket distribution',                 'Tent',         1),
-  ('B1', 'Right hall toward elevator',          'Mezzanine',    2),
-  ('B2', 'Left hall toward stairs',             'Mezzanine',    3),
+  ('B',  'Mezzanine entry',                     'Mezzanine',    2),
   ('C1', 'Right food line / ticket collection', 'Dining floor', 4),
   ('C2', 'Left food line / ticket collection',  'Dining floor', 5),
   ('D1', 'Exit to elevator',                    'Dining floor', 6),
   ('D2', 'Exit to stairs',                      'Dining floor', 7),
-  ('E',  'Exit door to street',                 'Mezzanine',    8),
-  ('F',  'Gift ticket collection',              'Gifts',        9)
+  ('E',  'Exit door to street',                 'Mezzanine',    8)
 on conflict (code) do update
-  set name = excluded.name, area = excluded.area, sort = excluded.sort;
+  set name = excluded.name, area = excluded.area, sort = excluded.sort, active = true;
+
+-- Retired posts stay in the table so any taps already recorded at them are kept.
+update pitp.posts set active = false where code in ('B1', 'B2', 'F');
 
 -- One row per volunteer sign-in to a post.
 create table if not exists pitp.shifts (
@@ -163,7 +166,8 @@ begin
          order by p.sort)
     into v
     from pitp.posts p
-    left join pitp.shifts s on s.post = p.code and s.ended_at is null;
+    left join pitp.shifts s on s.post = p.code and s.ended_at is null
+   where p.active;
   return v;
 end;
 $$;
@@ -185,7 +189,7 @@ begin
   if coalesce(p_device, '') = '' then raise exception 'device_required'; end if;
 
   -- Lock the post so two phones can't claim it at the same moment.
-  perform 1 from pitp.posts where code = p_post for update;
+  perform 1 from pitp.posts where code = p_post and active for update;
   if not found then raise exception 'unknown_post'; end if;
 
   select * into v_open from pitp.shifts where post = p_post and ended_at is null;
@@ -286,19 +290,21 @@ language plpgsql security definer set search_path = ''
 as $$
 declare
   c  json;
-  a  bigint; b1 bigint; b2 bigint; c1 bigint; c2 bigint;
-  d1 bigint; d2 bigint; e  bigint; f  bigint;
+  a  bigint; b bigint; c1 bigint; c2 bigint;
+  d1 bigint; d2 bigint; e  bigint;
   v_roster json;
 begin
   perform pitp.require_pin(p_pin);
 
   select json_object_agg(p.code, (select count(*) from pitp.events ev where ev.post = p.code))
     into c
-    from pitp.posts p;
+    from pitp.posts p
+   where p.active;
 
-  a  := (c ->> 'A')::bigint;  b1 := (c ->> 'B1')::bigint; b2 := (c ->> 'B2')::bigint;
-  c1 := (c ->> 'C1')::bigint; c2 := (c ->> 'C2')::bigint; d1 := (c ->> 'D1')::bigint;
-  d2 := (c ->> 'D2')::bigint; e  := (c ->> 'E')::bigint;  f  := (c ->> 'F')::bigint;
+  a  := coalesce((c ->> 'A')::bigint, 0);  b  := coalesce((c ->> 'B')::bigint, 0);
+  c1 := coalesce((c ->> 'C1')::bigint, 0); c2 := coalesce((c ->> 'C2')::bigint, 0);
+  d1 := coalesce((c ->> 'D1')::bigint, 0); d2 := coalesce((c ->> 'D2')::bigint, 0);
+  e  := coalesce((c ->> 'E')::bigint, 0);
 
   select json_agg(json_build_object(
            'code',     p.code,
@@ -310,21 +316,19 @@ begin
          order by p.sort)
     into v_roster
     from pitp.posts p
-    left join pitp.shifts s on s.post = p.code and s.ended_at is null;
+    left join pitp.shifts s on s.post = p.code and s.ended_at is null
+   where p.active;
 
   return json_build_object(
     'server_time', now(),
     'counts', c,
     'metrics', json_build_object(
       'tickets_distributed', a,
-      'waiting_outside',     a - (b1 + b2),
-      'mezz_right',          b1 - c1,
-      'mezz_left',           b2 - c2,
-      'mezz_total',          (b1 - c1) + (b2 - c2),
+      'waiting_outside',     a - b,
+      'mezz_total',          b - (c1 + c2),
       'meals_served',        c1 + c2,
       'dining',              (c1 + c2) - (d1 + d2),
-      'in_building',         (b1 + b2) - e,
-      'gifts_distributed',   f),
+      'in_building',         b - e),
     'roster', v_roster);
 end;
 $$;
